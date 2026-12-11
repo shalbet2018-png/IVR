@@ -115,7 +115,7 @@ async function renderHome() {
       <div class="card"><div class="muted small">Subscription</div><div class="stat">${subBadge(u)}</div><button class="btn" data-go="billing">Manage</button></div>
       <div class="card"><div class="muted small">Your IVR phone number</div>
         <div class="row" style="margin-top:8px"><input class="in" id="num" placeholder="+254 711 082 XXX" value="${h(u.ivrNumber)}"><button class="btn primary" id="save-num">Save</button></div>
-        <p class="small muted" style="margin-top:8px">Use a voice number from Africa's Talking. See Settings for how to connect it.</p></div>
+        <p class="small muted" style="margin-top:8px">Your Africa's Talking or SIP number. Connect it under Settings → Phone line.</p></div>
       <div class="card"><div class="muted small">Calls answered</div><div class="stat" id="call-count">…</div><button class="btn" data-go="calls">View calls</button></div>
     </div>
     <div class="card"><h2>Get set up</h2><ul class="steps">${steps.map((s, i) => `<li class="${s.done ? 'done' : ''}"><span class="dot">${s.done ? '✓' : i + 1}</span><div class="grow"><b>${h(s.title)}</b><div class="small muted">${h(s.sub)}</div></div>${s.act}</li>`).join('')}</ul></div>`;
@@ -434,17 +434,66 @@ async function pay() {
   } catch (e) { st.innerHTML = `<div class="banner bad">${h(e.message)}</div>`; $('#pay').disabled = false; }
 }
 
+// ---------------- Phone line (Africa's Talking or SIP trunk) ----------------
+async function renderLine(statusOnly) {
+  const card = $('#line-card'); if (!card) return;
+  let d;
+  try { d = await api('GET', '/api/sip'); } catch (e) { card.innerHTML = `<h2>Phone line</h2><div class="banner bad">${h(e.message)}</div>`; return; }
+  const sip = d.sip, useSip = sip.enabled;
+  const st = d.status || {};
+  const badge = { registered: 'good', ip: 'good', unregistered: 'bad', rejected: 'bad', error: 'bad', pending: 'warn', retrying: 'warn' }[st.state] || 'warn';
+  const label = { registered: 'Connected', unregistered: 'Not connected. Check your details', rejected: 'Provider refused the username or password', retrying: 'Connecting…', pending: 'Connecting…', ip: 'Ready (your provider allows this server by its IP address)' }[st.state] || st.text || st.state;
+  const statusHtml = useSip ? `<p>Status: <span class="badge ${badge}">${h(label)}</span> <button class="btn" id="sip-refresh" style="padding:3px 9px;font-size:12px">Refresh</button></p>` : '';
+  if (statusOnly && $('#sip-status')) { $('#sip-status').innerHTML = statusHtml; bindRefresh(); return; }
+  card.innerHTML = `<h2>Phone line</h2>
+    <p class="muted small">Choose how calls reach your phone menu.</p>
+    <label class="row" style="margin-bottom:8px"><input type="radio" name="line" value="at" ${useSip ? '' : 'checked'}> <b>Africa's Talking</b> number</label>
+    <label class="row" style="margin-bottom:14px"><input type="radio" name="line" value="sip" ${useSip ? 'checked' : ''} ${d.available ? '' : 'disabled'}> <b>SIP trunk</b> from any provider ${d.available ? '' : '<span class="small muted">(not available on this server)</span>'}</label>
+    <div id="line-at" class="${useSip ? 'hidden' : ''}">
+      <p>In your Africa's Talking dashboard, open <b>Voice → Phone numbers</b>, choose your number, and set its <b>Callback URL</b> to:</p>
+      <code class="copy" id="cb-url" title="Click to copy">${h(S.info.voiceCallbackUrl || '')}</code>
+      <p class="small muted" style="margin-top:8px">${S.cfg.mode === 'local' ? 'You are in test mode, so this address only works on this PC.' : 'Click the address to copy it.'} Then enter the same number on the Home page.</p></div>
+    <div id="line-sip" class="${useSip ? '' : 'hidden'}">
+      <div id="sip-status">${statusHtml}</div>
+      <p class="small muted">Copy these from the details your SIP provider sent you. Put your SIP phone number (the one callers dial) on the Home page.${S.info.sipServerIp ? ` If your provider asks for your server's IP address, give them <b>${h(S.info.sipServerIp)}</b>.` : ''}</p>
+      <label class="field"><span>SIP server (domain or IP)</span><input class="in" id="sip-host" value="${h(sip.host)}" placeholder="sip.provider.co.ke"></label>
+      <div class="row"><label class="field" style="flex:2"><span>Username</span><input class="in" id="sip-user" value="${h(sip.username)}" placeholder="often your number, e.g. 254711000111"></label>
+        <label class="field" style="flex:1"><span>Port</span><input class="in" id="sip-port" value="${h(sip.port)}"></label></div>
+      <label class="field"><span>Password</span><input class="in" id="sip-pass" type="password" placeholder="${sip.hasPassword ? 'Saved. Leave blank to keep it' : 'Leave blank if your provider uses IP-based access'}"></label>
+      <details style="margin-bottom:12px"><summary class="small muted" style="cursor:pointer">Advanced</summary>
+        <label class="field" style="margin-top:8px"><span>Auth username (only if different from username)</span><input class="in" id="sip-auth" value="${h(sip.authUsername)}"></label>
+        <label class="field"><span>Transport</span><select class="in" id="sip-transport"><option value="udp" ${sip.transport !== 'tcp' ? 'selected' : ''}>UDP (most providers)</option><option value="tcp" ${sip.transport === 'tcp' ? 'selected' : ''}>TCP</option></select></label>
+        ${sip.hasPassword ? '<label class="row small"><input type="checkbox" id="sip-clear"> Remove saved password (switch to IP-based access)</label>' : ''}
+      </details></div>
+    <button class="btn primary" id="line-save">Save phone line</button>`;
+  card.querySelectorAll('input[name=line]').forEach((r) => (r.onchange = () => {
+    const v = card.querySelector('input[name=line]:checked').value;
+    $('#line-at').classList.toggle('hidden', v !== 'at'); $('#line-sip').classList.toggle('hidden', v !== 'sip');
+  }));
+  $('#cb-url').onclick = () => { navigator.clipboard.writeText($('#cb-url').textContent); toast('Copied'); };
+  bindRefresh();
+  $('#line-save').onclick = async () => {
+    const v = card.querySelector('input[name=line]:checked').value;
+    try {
+      if (v === 'at') { if (useSip) await api('PUT', '/api/sip', { ...sip, enabled: false }); toast("Using Africa's Talking"); }
+      else {
+        const r = await api('PUT', '/api/sip', { enabled: true, host: $('#sip-host').value, port: $('#sip-port').value, username: $('#sip-user').value, password: $('#sip-pass').value, authUsername: $('#sip-auth').value, transport: $('#sip-transport').value, clearPassword: $('#sip-clear') && $('#sip-clear').checked });
+        toast(r.applied ? 'SIP line saved. Connecting…' : 'Saved, but the call server is not running yet');
+        setTimeout(() => renderLine(true), 4000);
+      }
+      renderLine();
+    } catch (e) { toast(e.message); }
+  };
+  function bindRefresh() { const b = $('#sip-refresh'); if (b) b.onclick = () => renderLine(true); }
+}
+
 // ---------------- Settings ----------------
 function renderSettings() {
   const local = S.cfg.mode === 'local';
   $('#main').innerHTML = `
     <div class="page-head"><div><h1>Settings</h1></div><button class="btn" id="logout">Log out</button></div>
     <div class="grid">
-      <div class="card"><h2>Connect your phone number</h2>
-        <p>Calls reach SimuFlow through <b>Africa's Talking</b>. In your Africa's Talking dashboard, open <b>Voice → Phone numbers</b>, choose your number, and set its <b>Callback URL</b> to:</p>
-        <code class="copy" id="cb-url" title="Click to copy">${h(S.info.voiceCallbackUrl || '')}</code>
-        <p class="small muted" style="margin-top:8px">${local ? 'You are in test mode, so this address only works on this PC. Real calls need the online server (see right).' : 'Click the address to copy it.'}</p>
-        <p>Then enter the same number on the Home page.</p></div>
+      <div class="card" id="line-card"><h2>Phone line</h2><span class="spinner"></span></div>
       <div class="card"><h2>Server</h2>
         <p>${local ? '<span class="mode-pill">TEST MODE</span> The app is running its own private test server on this PC. Use it to build and try call flows. Payments are simulated.' : `<span class="mode-pill online">ONLINE</span> Connected to <b>${h(S.cfg.apiBase)}</b>.`}</p>
         <label class="field"><span>Online server address</span><input class="in" id="srv" value="${h(S.cfg.serverUrl)}" placeholder="https://your-server.onrender.com"></label>
@@ -452,7 +501,7 @@ function renderSettings() {
         <p class="small muted" style="margin-top:10px">Accounts in test mode and online are separate.</p></div>
     </div><p class="small muted" style="margin-top:20px">SimuFlow IVR version ${h(S.cfg.version)}</p>`;
   $('#logout').onclick = logout;
-  $('#cb-url').onclick = () => { navigator.clipboard.writeText($('#cb-url').textContent); toast('Copied'); };
+  renderLine();
   $('#srv-save').onclick = () => {
     const v = $('#srv').value.trim();
     if (v && !/^https?:\/\/[^\s]+$/.test(v)) return toast('Enter a full address starting with https://');

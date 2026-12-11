@@ -99,3 +99,23 @@ test('flow validation catches broken menus', async () => {
   delete f.nodes.care;
   assert.ok(engine.validateFlow(f).some((e) => /does not go anywhere/.test(e)));
 });
+
+test('SIP trunk config: password trunks register, IP trunks do not; API refuses when SIP is off', async () => {
+  const { buildPjsipConfig, cipher } = require('../src/sip');
+  const c = cipher('k');
+  const conf = buildPjsipConfig([
+    { id: 'aaaaaaaa-1', sip: { enabled: true, host: 'sip.p.co.ke', port: 5060, username: '0711', passwordEnc: c.enc('pw;\n[x]') } },
+    { id: 'bbbbbbbb-2', sip: { enabled: true, host: '10.0.0.9', username: '0722', passwordEnc: '' } },
+    { id: 'cccccccc-3', sip: { enabled: false, host: 'x', username: 'y' } },
+  ], c.dec);
+  assert.match(conf, /\[trunk-aaaaaaaa-reg\][\s\S]*server_uri=sip:sip.p.co.ke:5060/);
+  assert.match(conf, /password=pwx\n/);
+  assert.doesNotMatch(conf, /trunk-bbbbbbbb-reg/);
+  assert.match(conf, /match=10.0.0.9/);
+  assert.doesNotMatch(conf, /cccccccc/);
+  const { srv, call } = await boot();
+  const T = (await call('POST', '/api/register', { name: 'S', email: 's@b.co', password: 'secret1' })).body.token;
+  assert.equal((await call('GET', '/api/sip', null, T)).body.available, false);
+  assert.equal((await call('PUT', '/api/sip', { enabled: true, host: 'a.b', username: 'u' }, T)).status, 400);
+  srv.close();
+});

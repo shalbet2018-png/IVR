@@ -3,6 +3,9 @@ const crypto = require('crypto');
 const { openDb } = require('./db');
 const { createMpesa } = require('./mpesa');
 const engine = require('./engine');
+const path = require('path');
+const fs = require('fs');
+const { createSip } = require('./sip');
 
 const DAY = 24 * 3600 * 1000;
 
@@ -27,6 +30,23 @@ function loadConfig(env = process.env) {
       type: (env.MPESA_TYPE || 'paybill').toLowerCase(),
       tillNumber: env.MPESA_TILL_NUMBER,
     },
+    sip: {
+      enabled: String(env.SIP_ENABLED || '').toLowerCase() === 'true',
+      agiHost: env.AGI_HOST || '127.0.0.1',
+      agiPort: Number(env.AGI_PORT || 4573),
+      amiHost: env.AMI_HOST || '127.0.0.1',
+      amiPort: Number(env.AMI_PORT || 5038),
+      amiUser: env.AMI_USER || 'simuflow',
+      amiSecret: env.AMI_SECRET || '',
+      pjsipFile: env.PJSIP_TRUNKS_FILE || '/etc/asterisk/simuflow_trunks.conf',
+      soundsDir: env.ASTERISK_SOUNDS_DIR || '/var/lib/asterisk/sounds',
+      recordingsDir: env.RECORDINGS_DIR || path.join(env.DATA_DIR || './data', 'recordings'),
+      ttsVoice: env.TTS_VOICE || 'en-gb+f3',
+      defaultTrunk: env.SIP_DEFAULT_TRUNK || '',
+      dialFormat: env.SIP_DIAL_FORMAT || 'local',
+      serverIp: env.SIP_PUBLIC_IP || '',
+      fileMode: env.PJSIP_FILE_MODE || '640',
+    },
   };
 }
 
@@ -46,6 +66,10 @@ function createApp(cfg) {
   const db = openDb(cfg.dataDir);
   const D = db.data;
   const mpesa = createMpesa(cfg.mpesa);
+  const sip = createSip({ ...cfg.sip, secret: cfg.secret }, db, {
+    isActive: (u) => (u.paidUntil || 0) > Date.now(),
+    onMessage: (m) => { D.messages.push(m); db.save(); },
+  });
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
@@ -76,7 +100,7 @@ function createApp(cfg) {
     return p.e > Date.now() ? p.u : null;
   }
   function auth(req, res, next) {
-    const uid = verify((req.get('Authorization') || '').replace(/^Bearer /, ''));
+    const uid = verify((req.get('Authorization') || '').replace(/^Bearer /, '') || req.query.t);
     const user = uid && D.users.find((u) => u.id === uid);
     if (!user) return res.status(401).json({ error: 'Please log in again.' });
     req.user = user;
@@ -97,6 +121,8 @@ function createApp(cfg) {
       name: cfg.businessName, priceKes: cfg.priceKes, trialDays: cfg.trialDays,
       paymentsMode: mpesa.mock ? 'test' : (cfg.mpesa.env === 'production' ? 'live' : 'safaricom-sandbox'),
       voiceCallbackUrl: publicUrl(req) + '/voice/callback',
+      sipAvailable: cfg.sip.enabled,
+      sipServerIp: cfg.sip.serverIp,
     });
   });
   app.get('/health', (req, res) => res.json({ ok: true }));
@@ -153,8 +179,45 @@ function createApp(cfg) {
 
   app.get('/api/calls', auth, (req, res) => {
     const calls = D.calls.filter((c) => c.userId === req.user.id).slice(-200).reverse();
-    const messages = D.messages.filter((m) => m.userId === req.user.id).slice(-100).reverse();
+    const t = (req.get('Authorization') || '').replace(/^Bearer /, '');
+    const messages = D.messages.filter((m) => m.userId === req.user.id).slice(-100).reverse()
+      .map((m) => (m.file ? { ...m, url: `${publicUrl(req)}/api/recordings/${m.file}?t=${encodeURIComponent(t)}` } : m));
     res.json({ calls, messages });
+  });
+
+  // ---------- SIP trunk ----------
+  function publicSip(u) {
+    const x = u.sip || {};
+    return { enabled: !!x.enabled, host: x.host || '', port: x.port || 5060, username: x.username || '', authUsername: x.authUsername || '', transport: x.transport || 'udp', hasPassword: !!x.passwordEnc };
+  }
+  app.get('/api/sip', auth, async (req, res) => {
+    res.json({ available: cfg.sip.enabled, sip: publicSip(req.user), status: cfg.sip.enabled ? await sip.status(req.user) : { state: 'unavailable' } });
+  });
+  app.put('/api/sip', auth, async (req, res) => {
+    if (!cfg.sip.enabled) return res.status(400).json({ error: 'This server does not have SIP turned on. Ask your provider, or use Africa\'s Talking.' });
+    const b = req.body || {};
+    const cur = req.user.sip || {};
+    const host = String(b.host || '').trim().replace(/^sips?:/, '');
+    if (b.enabled) {
+      if (!/^[a-zA-Z0-9.-]+$/.test(host)) return res.status(400).json({ error: 'Enter the SIP server address your provider gave you, like sip.provider.co.ke' });
+      if (!/^[\w.+@-]{1,64}$/.test(String(b.username || ''))) return res.status(400).json({ error: 'Enter the SIP username your provider gave you.' });
+    }
+    const port = Number(b.port || 5060);
+    if (!(port > 0 && port < 65536)) return res.status(400).json({ error: 'Port must be a number like 5060.' });
+    req.user.sip = {
+      enabled: !!b.enabled, host, port, username: String(b.username || '').trim(),
+      authUsername: String(b.authUsername || '').trim(), transport: b.transport === 'tcp' ? 'tcp' : 'udp',
+      passwordEnc: b.clearPassword ? '' : b.password ? sip.enc(String(b.password)) : cur.passwordEnc,
+    };
+    db.save();
+    const applied = await sip.apply();
+    res.json({ sip: publicSip(req.user), applied });
+  });
+  app.get('/api/recordings/:file', auth, (req, res) => {
+    const m = D.messages.find((x) => x.file === req.params.file && x.userId === req.user.id);
+    const f = m && path.join(cfg.sip.recordingsDir, path.basename(m.file));
+    if (!f || !fs.existsSync(f)) return res.status(404).end();
+    res.type('audio/wav').sendFile(path.resolve(f));
   });
 
   // ---------- subscription (M-Pesa) ----------
@@ -345,6 +408,7 @@ function createApp(cfg) {
 
   app.locals.db = db;
   app.locals.mpesa = mpesa;
+  app.locals.sip = sip;
   return app;
 }
 

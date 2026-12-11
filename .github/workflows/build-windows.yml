@@ -20,6 +20,16 @@ jobs:
       - run: npm test
         working-directory: server
 
+  docker-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build server + Asterisk images
+        working-directory: deploy
+        run: |
+          printf 'DOMAIN=example.com\nPUBLIC_IP=127.0.0.1\nAMI_SECRET=x\nAPP_SECRET=x\n' > .env
+          docker compose build
+
   build:
     needs: test-server
     runs-on: windows-latest

@@ -1,0 +1,53 @@
+# SimuFlow on one Linux server (VPS): web server + SIP call server + automatic HTTPS.
+# Start:  docker compose up -d --build     (run from this folder, after filling in .env)
+services:
+  server:
+    build: ../server
+    restart: unless-stopped
+    network_mode: host
+    env_file: .env
+    environment:
+      HOST: 127.0.0.1
+      PORT: "8080"
+      DATA_DIR: /var/data
+      SIP_ENABLED: "true"
+      PJSIP_TRUNKS_FILE: /etc/asterisk/simuflow/simuflow_trunks.conf
+      PJSIP_FILE_MODE: "644"
+      ASTERISK_SOUNDS_DIR: /var/lib/asterisk/sounds
+      RECORDINGS_DIR: /var/spool/asterisk/simuflow-rec
+      SIP_PUBLIC_IP: ${PUBLIC_IP}
+    volumes:
+      - data:/var/data
+      - trunks:/etc/asterisk/simuflow
+      - sounds:/var/lib/asterisk/sounds/simuflow
+      - recordings:/var/spool/asterisk/simuflow-rec
+
+  asterisk:
+    build: ./asterisk
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      AMI_SECRET: ${AMI_SECRET}
+      PUBLIC_IP: ${PUBLIC_IP}
+      BEHIND_NAT: ${BEHIND_NAT:-false}
+    volumes:
+      - trunks:/etc/asterisk/simuflow
+      - sounds:/var/lib/asterisk/sounds/simuflow
+      - recordings:/var/spool/asterisk/simuflow-rec
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  data:
+  trunks:
+  sounds:
+  recordings:
+  caddy:

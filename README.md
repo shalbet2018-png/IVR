@@ -7,7 +7,7 @@ There are two parts:
 | Part | What it does | Where it runs |
 |---|---|---|
 | **Desktop app** (`SimuFlow-IVR-Setup-1.0.0.exe`) | Sign up, build the call flow, test calls, pay, see calls and voicemails | Your PC and your customers' PCs |
-| **Server** (`server/` folder) | Answers the real phone calls, takes M-Pesa payments, keeps accounts | Online, 24/7 (e.g. Render.com) |
+| **Server** (`server/` folder) | Answers the real phone calls, takes M-Pesa payments, keeps accounts | Online, 24/7 (Render.com for Africa's Talking only; a VPS for SIP) |
 
 Phone calls and M-Pesa need a server that is always online, because Africa's Talking and Safaricom have to reach it even when the PC is switched off.
 
@@ -51,6 +51,30 @@ Any host that runs Node.js 18+ or Docker works too (a `Dockerfile` is included).
 Either:
 - each user opens **Settings → Online server address**, pastes your server address and clicks **Save and restart**, or
 - (better for selling) put the address in `desktop/config.json` and rebuild the installer (step 4). Then every copy you hand out connects to your server automatically.
+
+## SIP trunks (any phone provider)
+
+Besides Africa's Talking, SimuFlow can answer calls that arrive on a **SIP trunk**. This works with Safaricom Business, Airtel Business, or any VoIP provider that gives you a phone number with SIP details. The same call flows work for both.
+
+How it works: a free call server called **Asterisk** runs next to the SimuFlow server. It connects to your provider and hands every call to SimuFlow. Prompts are spoken by a built-in computer voice, or played from your own recordings.
+
+SIP needs a **Linux server with its own public IP address (a VPS)**. Render.com cannot carry phone audio, so it can only do Africa's Talking.
+
+### Going live with SIP, step by step
+1. **Get a SIP trunk.** Ask your provider for a SIP trunk with a phone number (a "DID"). Tell them you will use **Asterisk** with **registration** (username and password) or **IP authentication**. They will send you: a SIP server address, a username, a password, a phone number, and possibly a port. If they use IP authentication, they will ask for your server's IP address (step 3 shows it).
+2. **Rent a VPS.** Any provider is fine, for example DigitalOcean, Hetzner, Vultr or a Kenyan host. Choose **Ubuntu 24.04**, 1–2 GB RAM, about $6–12 a month. A server in or near Africa gives better call quality. Note its IP address.
+3. **Point a domain at it.** In your domain's DNS settings, add an **A record**, for example `ivr.yourbusiness.co.ke`, pointing to the VPS IP address.
+4. **Install SimuFlow on the VPS.** Log in to the VPS as root and run:
+   `curl -fsSL https://raw.githubusercontent.com/shalbet2018-png/IVR/main/deploy/install.sh | bash`
+   It asks for your domain, then installs everything: HTTPS, the server, Asterisk, and the firewall. At the end it prints your server address, owner dashboard link and server IP.
+5. **Add your M-Pesa keys.** Edit `/opt/simuflow/deploy/.env`, fill in the `MPESA_` lines, then run `cd /opt/simuflow/deploy && docker compose up -d`.
+6. **Connect the app.** In the app go to **Settings → Server**, paste `https://your-domain`, then click **Save and restart**. Create your account.
+7. **Enter the SIP details.** Go to **Settings → Phone line → SIP trunk**. Fill in the server, username, password and port from step 1, then save. The status should change to **Connected**. With IP authentication, leave the password empty.
+8. **Add your number.** On the **Home** page, enter the phone number from your provider, build your call flow, and call the number from any phone.
+
+If the status shows "Provider refused the username or password", check the details with your provider. If calls connect but you hear nothing, make sure your VPS provider's firewall allows UDP 5060 and 10000–10200 (the installer opens these on the server itself).
+
+To update later: `cd /opt/simuflow && git pull && cd deploy && docker compose up -d --build`.
 
 ## 3. Running the business
 - **Owner dashboard:** open `https://YOUR-SERVER/admin?key=YOUR_ADMIN_KEY` to see customers, who has paid, and revenue for the last 30 days.
