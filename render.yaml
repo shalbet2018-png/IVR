@@ -1,0 +1,23 @@
+# One-click deploy on Render.com (Blueprint). Needs a paid "Starter" instance for the persistent disk.
+services:
+  - type: web
+    name: simuflow-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    disk: { name: data, mountPath: /var/data, sizeGB: 1 }
+    envVars:
+      - { key: DATA_DIR, value: /var/data }
+      - { key: APP_SECRET, generateValue: true }
+      - { key: ADMIN_KEY, generateValue: true }
+      - { key: PRICE_KES, value: "1500" }
+      - { key: TRIAL_DAYS, value: "3" }
+      - { key: MPESA_ENV, value: sandbox }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: MPESA_CONSUMER_KEY, sync: false }
+      - { key: MPESA_CONSUMER_SECRET, sync: false }
+      - { key: MPESA_SHORTCODE, sync: false }
+      - { key: MPESA_PASSKEY, sync: false }
+      - { key: MPESA_TYPE, value: paybill }

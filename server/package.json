@@ -1,0 +1,10 @@
+{
+  "name": "simuflow-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend for SimuFlow IVR: accounts, call flows, Africa's Talking voice, M-Pesa subscriptions",
+  "main": "src/index.js",
+  "scripts": { "start": "node src/index.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "express": "^4.21.2" }
+}

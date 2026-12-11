@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src http: https:; media-src http: https:; img-src 'self' data:">
+<title>SimuFlow IVR</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="auth" class="hidden">
+  <div class="auth-card">
+    <div class="logo"><span class="logo-svg"></span>SimuFlow IVR</div>
+    <div class="tabs"><button data-tab="login" class="on">Log in</button><button data-tab="register">Create account</button></div>
+    <div id="auth-err" class="err hidden"></div>
+    <form id="auth-form">
+      <label class="field reg-only hidden"><span>Business name</span><input class="in" name="name" placeholder="e.g. Kamau Hardware"></label>
+      <label class="field"><span>Email</span><input class="in" name="email" type="email" required></label>
+      <label class="field reg-only hidden"><span>Your M-Pesa phone number</span><input class="in" name="phone" placeholder="0712 345 678"></label>
+      <label class="field"><span>Password</span><input class="in" name="password" type="password" required minlength="6"></label>
+      <button class="btn primary big" style="width:100%" id="auth-submit">Log in</button>
+    </form>
+    <p class="small muted" style="margin-top:16px"><span id="auth-mode" class="mode-pill"></span></p>
+  </div>
+</div>
+
+<div id="shell" class="hidden">
+  <nav class="side">
+    <div class="logo"><span class="logo-svg"></span>SimuFlow</div>
+    <a data-page="home">🏠 Home</a>
+    <a data-page="flow">🔀 Call flow</a>
+    <a data-page="test">📞 Test call</a>
+    <a data-page="calls">📋 Calls &amp; messages</a>
+    <a data-page="billing">💳 Subscription</a>
+    <a data-page="settings">⚙️ Settings</a>
+    <div class="grow"></div>
+    <div class="who"><div id="who-name"></div><span id="who-mode" class="mode-pill"></span></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="toast"></div>
+<script src="../server/engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

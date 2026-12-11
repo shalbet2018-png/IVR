@@ -1,0 +1,44 @@
+{
+  "name": "simuflow",
+  "productName": "SimuFlow IVR",
+  "version": "1.0.0",
+  "description": "Build phone call menus (IVR) for your business",
+  "main": "main.js",
+  "author": "SimuFlow",
+  "private": true,
+  "scripts": {
+    "sync-server": "node -e \"require('fs').cpSync('../server/src','server',{recursive:true})\"",
+    "start": "npm run sync-server && electron .",
+    "dist": "npm run sync-server && electron-builder --win dir --x64 && node build/seticon.mjs \"dist/win-unpacked/SimuFlow IVR.exe\" build/icon.ico 1.0.0 && makensis -V2 -DVERSION=1.0.0 -DSRC=../dist/win-unpacked -DOUT=../dist/SimuFlow-IVR-Setup-1.0.0.exe build/installer.nsi"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "pe-library": "^2.0.3",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "ke.simuflow.ivr",
+    "productName": "SimuFlow IVR",
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.json",
+      "renderer/**",
+      "server/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "dir",
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico"
+    }
+  }
+}
