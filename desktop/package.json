@@ -9,7 +9,7 @@
   "scripts": {
     "sync-server": "node -e \"require('fs').cpSync('../server/src','server',{recursive:true})\"",
     "start": "npm run sync-server && electron .",
-    "dist": "npm run sync-server && electron-builder --win dir --x64 && node build/seticon.mjs \"dist/win-unpacked/SimuFlow IVR.exe\" build/icon.ico 1.0.0 && makensis -V2 -DVERSION=1.0.0 -DSRC=../dist/win-unpacked -DOUT=../dist/SimuFlow-IVR-Setup-1.0.0.exe build/installer.nsi",
+    "dist": "npm run sync-server && electron-builder --win dir --x64 && node build/seticon.mjs \"dist/win-unpacked/SimuFlow IVR.exe\" build/icon.ico 1.0.0 && makensis -V2 -DVERSION=1.0.0 -DSRC=../dist/win-unpacked -DOUT=../dist/SimuFlow-IVR-Setup-1.0.0.exe build/local-installer.nsi",
     "dist:ci": "npm run sync-server && electron-builder --win nsis --x64 --publish never -c.win.signAndEditExecutable=true"
   },
   "dependencies": {

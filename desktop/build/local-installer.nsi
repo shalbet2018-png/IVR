@@ -1,5 +1,5 @@
 ; SimuFlow IVR installer (per-user, no admin rights needed)
-; Build: makensis -DVERSION=1.0.0 -DSRC=dist/win-unpacked -DOUT=dist/SimuFlow-IVR-Setup-1.0.0.exe build/installer.nsi
+; Build: makensis -DVERSION=1.0.0 -DSRC=dist/win-unpacked -DOUT=dist/SimuFlow-IVR-Setup-1.0.0.exe build/local-installer.nsi
 Unicode true
 !include "MUI2.nsh"
 !define APPNAME "SimuFlow IVR"
