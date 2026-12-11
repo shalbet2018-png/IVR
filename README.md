@@ -73,3 +73,6 @@ Run `npm test` in `server/` to check the call engine, the voice callback and the
 | 👋 Goodbye | Says goodbye and hangs up. |
 
 Each step can use the computer voice or a recorded MP3 (Advanced → audio file link).
+
+## Downloads
+Every push to `main` builds the Windows installer on GitHub (Actions tab → "Build Windows installer" → Artifacts). Pushing a version tag such as `v1.0.1` also publishes it on the Releases page.
